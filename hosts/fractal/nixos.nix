@@ -33,8 +33,14 @@
   # For display-switch
   hardware.i2c.enable = true;
 
-  networking.networkmanager.enable = false;
-  networking.wireless.enable = false;
+  # Steam drives the Steam Frame wireless adapter through NetworkManager.
+  networking.networkmanager.enable = true;
+  # The adapter joins the headset's hidden 6 GHz network. Under the default
+  # world regulatory domain, 6 GHz is disabled and most of 5 GHz is
+  # passive-scan only, so the network is never found.
+  boot.extraModprobeConfig = ''
+    options cfg80211 ieee80211_regdom=US
+  '';
 
   # Containers
   virtualisation.podman = {
