@@ -5,6 +5,10 @@ behind the WireGuard tunnel can't announce itself here, so this does it:
 the record is published once the board accepts connections, and withdrawn
 when it stops answering, so that it appears again when the board is back.
 
+Music Assistant doesn't reconnect by itself when its connection drops while
+the board stays up, so the record is also withdrawn, and then published
+again, when this host has had no connection to the board for a while.
+
 Usage: sendspin-announce NAME ADDRESS INTERFACE_ADDRESS
 """
 
@@ -23,6 +27,8 @@ INTERVAL_S = 5
 TIMEOUT_S = 3
 # Consecutive missed pings before the record is withdrawn.
 MISSES = 3
+# Consecutive checks without a connection before the record is withdrawn.
+IDLE = 12
 
 
 def accepts(address):
@@ -49,6 +55,18 @@ def pings(address):
             return False
 
 
+def connected(address):
+    """Whether this host has an established connection to the board."""
+    # As /proc/net/tcp prints it: the address in host byte order.
+    (packed,) = struct.unpack("=I", socket.inet_aton(address))
+    remote = f"{packed:08X}:{PORT:04X}"
+    with open("/proc/net/tcp") as sockets:
+        next(sockets)
+        return any(
+            line.split()[2:4] == [remote, "01"] for line in sockets
+        )
+
+
 def stop(*_):
     raise SystemExit(0)
 
@@ -67,6 +85,7 @@ def main():
     zeroconf = Zeroconf(interfaces=[interface])
     announced = False
     misses = 0
+    idle = 0
     try:
         while True:
             if not announced:
@@ -74,9 +93,15 @@ def main():
                     zeroconf.register_service(info)
                     announced = True
                     misses = 0
+                    idle = 0
                     print(f"{name} is up at {address}; announced", flush=True)
             elif pings(address):
                 misses = 0
+                idle = 0 if connected(address) else idle + 1
+                if idle >= IDLE:
+                    zeroconf.unregister_service(info)
+                    announced = False
+                    print(f"{name} has no connection; withdrawn", flush=True)
             else:
                 misses += 1
                 if misses >= MISSES:
