@@ -153,7 +153,7 @@ in
       fixWs
       framework-tool
       geckodriver
-      mycli
+      # mycli # broken :(
       mysql84
       nss.tools
       heroku
