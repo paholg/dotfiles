@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Switch between the desk monitors and the TV, along with their audio.
+
+# Defined in hosts/fractal/nixos.nix
+tv_card="alsa_card.pci-0000_03_00.1"
+speakers="alsa_output.usb-SUCA_AUDIO_USB_HIFI_AUDIO_5000000001-01.analog-stereo"
+
+case "${1:-}" in
+    on)
+        niri msg output HDMI-A-1 on
+        niri msg output DP-1 off
+        niri msg output DP-2 off
+
+        pactl set-card-profile "$tv_card" output:hdmi-stereo-extra3
+        pactl set-default-sink tv_frame
+        ;;
+    off)
+        niri msg output DP-1 on
+        niri msg output DP-2 on
+        niri msg output HDMI-A-1 off
+
+        pactl set-default-sink "$speakers" || true
+        pactl set-card-profile "$tv_card" off
+        ;;
+    *)
+        echo "usage: niri-tv on|off" >&2
+        exit 1
+        ;;
+esac

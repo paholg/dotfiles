@@ -15,6 +15,14 @@ output "HDMI-A-1" {
 spawn-at-startup "firefox"
 spawn-at-startup "discord"
 spawn-at-startup "steam"
+binds {
+    Super+M {
+        spawn "niri-tv" "off"
+    }
+    Super+Shift+M {
+        spawn "niri-tv" "on"
+    }
+}
 workspace "steam" {
     open-on-output "DP-1"
 }

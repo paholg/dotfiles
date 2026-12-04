@@ -64,6 +64,34 @@
     ];
   };
 
+  # A sink that plays on both the TV and the Steam Frame.
+  # https://docs.pipewire.org/page_module_combine_stream.html
+  services.pipewire.extraConfig.pipewire."50-tv-frame" = {
+    "context.modules" = [
+      {
+        name = "libpipewire-module-combine-stream";
+        args = {
+          "combine.mode" = "sink";
+          "node.name" = "tv_frame";
+          "node.description" = "TV / Frame";
+          "combine.props"."audio.position" = [
+            "FL"
+            "FR"
+          ];
+          "stream.rules" = [
+            {
+              matches = [
+                { "node.name" = "vrlink-sink"; }
+                { "node.name" = "alsa_output.pci-0000_03_00.1.hdmi-stereo-extra3"; }
+              ];
+              actions.create-stream = { };
+            }
+          ];
+        };
+      }
+    ];
+  };
+
   # Containers
   virtualisation.podman = {
     enable = false;
