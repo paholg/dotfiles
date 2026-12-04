@@ -17,6 +17,13 @@ it lives and what has to happen before it can go. Statuses were last checked on
   or a decision to stay on LTS for good.
 - **cookit pinned to a commit** — `flake.nix`. "New versions break
   everything"; unpin once cookit is fixed or the config is migrated.
+- **steamvr-watchdog** — `hosts/fractal/paho.nix`. Steam's `steamwebhelper`
+  aborts with heap corruption when a VR game exits, and afterwards VR Link
+  refuses streams from the Steam Frame (`CRemoteClientJobStartStream timed out
+  k_ERemoteClientWaitVRConnectionReady` in Steam's `remote_connections.txt`)
+  until SteamVR is restarted. The watchdog does that restart. Remove it once
+  `coredumpctl list steamwebhelper` stays empty across VR sessions; track
+  [SteamVR-for-Linux#964](https://github.com/ValveSoftware/SteamVR-for-Linux/issues/964).
 
 ## Disabled until fixed
 
