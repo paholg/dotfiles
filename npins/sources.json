@@ -17,8 +17,8 @@
       "type": "Container",
       "image_name": "ghcr.io/music-assistant/server",
       "image_tag": "latest",
-      "image_digest": "sha256:7a2c25e78ed47ee2752c6b6e0667e561f9c40195dd1f017d0adf20dedb7ad8e0",
-      "hash": "sha256-gZH6c5egERTNnFDbolnfjx59EyzmMb2rqgxc4uonk/o="
+      "image_digest": "sha256:cb79972cb4b0ee5bc34430fdfc068d0b28cf839922a5999cb8e22166c9a56cb8",
+      "hash": "sha256-n2IAbGcs0RVg6OFgTyiKnBlAva4ki2Tv2RfOtv+jAUo="
     }
   },
   "version": 8
