@@ -40,9 +40,35 @@ in
             niri msg action set-workspace-name "$DEVCONCURRENT_WORKSPACE" &&
               fish -c 'ws track "$DEVCONCURRENT_WORKSPACE_PATH"'
           '';
-          afterUp = ''
-            [ -z "$NIRI_SOCKET" ] || mark-urgent
-          '';
+          afterUp = {
+            urgent = ''
+              [ -z "$NIRI_SOCKET" ] || mark-urgent
+            '';
+
+            # Seed a new Rust worktree's target/ with the project's built
+            # dependencies. Cargo's freshness check is by mtime, so the copy
+            # must not keep anything built from the project's own crates:
+            # those are cleaned out, and any directory that can't be cleaned
+            # is dropped whole.
+            seedCargoTarget = ''
+              [ -f Cargo.toml ] || exit 0
+              src="$DEVCONCURRENT_PROJECT_PATH/target"
+              [ -d "$src" ] || exit 0
+              [ -e target ] && exit 0
+
+              local_pkgs=$(cargo metadata --offline --format-version 1 |
+                jq -r '.packages[] | select(.source == null) | "-p", .name')
+              [ -n "$local_pkgs" ] || exit 0
+
+              # -a keeps mtimes: without them cargo rebuilds everything.
+              cp -a --reflink=auto "$src" target || { rm -rf target; exit 0; }
+              for dir in target/*/; do
+                profile=$(basename "$dir")
+                [ "$profile" = debug ] && profile=dev
+                cargo clean --offline --profile "$profile" $local_pkgs || rm -rf "$dir"
+              done
+            '';
+          };
           afterDestroy = ''
             fish -c 'ws untrack "$DEVCONCURRENT_WORKSPACE"'
           '';
