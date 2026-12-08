@@ -9,6 +9,7 @@ let
     runtimeInputs = [
       pkgs.coreutils
       pkgs.gnugrep
+      pkgs.networkmanager
       pkgs.procps
     ];
     text = ''
@@ -43,6 +44,25 @@ let
         steam_settled && [ "$(age "$wh")" -lt "$(age "$vr")" ] && ! streaming
       }
 
+      # vrmonitor outliving vrserver means SteamVR crashed. Steam won't start a
+      # new SteamVR while the old vrmonitor is around.
+      orphaned() {
+        local mon
+        ! vrserver >/dev/null \
+          && mon=$(pgrep -U "$uid" -o -f "^$vr_bin/vrmonitor") \
+          && [ "$(age "$mon")" -ge 60 ]
+      }
+
+      # Whether the Steam Frame's wireless adapter has joined the headset's network.
+      headset_connected() {
+        nmcli -t -f NAME,STATE connection show --active \
+          | grep -qxF 'Steam Frame Wireless Adapter:activated'
+      }
+
+      # The headset is here but SteamVR is not running at all. Steam doesn't start
+      # SteamVR for a stream request, so the request times out.
+      missing() { vr_stopped >/dev/null && steam_settled && headset_connected; }
+
       wait_for() {
         local timeout=$1
         shift
@@ -56,7 +76,6 @@ let
       vr_stopped() { ! pgrep -U "$uid" -f "^$vr_bin/(vrserver|vrcompositor|vrmonitor)"; }
 
       restart() {
-        echo "Steam's web helper restarted under SteamVR; restarting SteamVR"
         pkill -U "$uid" -TERM -f "^$vr_bin/(vrmonitor|vrserver)" || true
         if ! wait_for 30 vr_stopped; then
           echo "SteamVR did not exit; killing it"
@@ -78,6 +97,13 @@ let
 
       while true; do
         if stale; then
+          echo "Steam's web helper restarted under SteamVR; restarting SteamVR"
+          restart || true
+        elif orphaned && sleep 10 && orphaned; then
+          echo "vrserver is gone but vrmonitor is not; restarting SteamVR"
+          restart || true
+        elif missing && sleep 10 && missing; then
+          echo "Headset is connected but SteamVR is not running; starting SteamVR"
           restart || true
         fi
         sleep 5
