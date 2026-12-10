@@ -34,7 +34,6 @@ in
     ./bacon.nix
     ./devconcurrent.nix
     ./claude
-    ./easyeffects.nix
     ./helix.nix
     ./packages.nix
     ./starship.nix
