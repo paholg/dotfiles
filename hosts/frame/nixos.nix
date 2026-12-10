@@ -35,6 +35,28 @@
     };
   };
 
+  # Name the built-in audio cards for what they drive.
+  services.pipewire.wireplumber.extraConfig."51-rename-builtin-cards" = {
+    "monitor.alsa.rules" = [
+      {
+        # Ryzen HD Audio Controller: internal speakers, jack, and mic.
+        matches = [ { "device.name" = "alsa_card.pci-0000_c1_00.6"; } ];
+        actions.update-props = {
+          "device.description" = "Laptop";
+          "device.nick" = "Laptop";
+        };
+      }
+      {
+        # Radeon High Definition Audio Controller: HDMI/DisplayPort audio.
+        matches = [ { "device.name" = "alsa_card.pci-0000_c1_00.1"; } ];
+        actions.update-props = {
+          "device.description" = "Monitor";
+          "device.nick" = "Monitor";
+        };
+      }
+    ];
+  };
+
   services.logind.settings.Login = {
     HandlePowerKey = "suspend";
     HandleLidSwitchExternalPower = "ignore";
