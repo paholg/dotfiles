@@ -48,6 +48,28 @@
           }
         ];
       };
+
+      # Name the USB audio outputs for what is plugged into them.
+      wireplumber.extraConfig."51-rename-outputs" = {
+        "monitor.alsa.rules" = [
+          {
+            # USB to 3.5mm dongle.
+            matches = [ { "node.name" = "~alsa_output.usb-KTMicro_KT_USB_Audio-00.*"; } ];
+            actions.update-props = {
+              "node.description" = "Headphones";
+              "node.nick" = "Headphones";
+            };
+          }
+          {
+            # DAC/amp.
+            matches = [ { "node.name" = "~alsa_output.usb-SUCA_AUDIO_USB_HIFI_AUDIO_5000000001-01.*"; } ];
+            actions.update-props = {
+              "node.description" = "Speakers";
+              "node.nick" = "Speakers";
+            };
+          }
+        ];
+      };
     };
 
     hardware.printers.ensurePrinters = [
