@@ -11,11 +11,13 @@ let
       pkgs.gnugrep
       pkgs.networkmanager
       pkgs.procps
+      pkgs.systemd
     ];
     text = ''
       uid=$(id -u)
       vr_bin="$HOME/.local/share/Steam/steamapps/common/SteamVR/bin/linux64"
       logs="$HOME/.local/share/Steam/logs"
+      steam=/run/current-system/sw/bin/steam
 
       age() { ps -o etimes= -p "$1" | tr -d ' '; }
       vrserver() { pgrep -U "$uid" -o -f "^$vr_bin/vrserver"; }
@@ -75,20 +77,71 @@ let
 
       vr_stopped() { ! pgrep -U "$uid" -f "^$vr_bin/(vrserver|vrcompositor|vrmonitor)"; }
 
+      # The last line Steam logged about launching SteamVR (-e) or anything else (-v).
+      last_launch_line() {
+        grep -a 'GameAction \[AppID' "$logs/console_log.txt" 2>/dev/null \
+          | grep -a "$1" 'AppID 250820,' | tail -n 1
+      }
+
+      # When Steam logged a line, in seconds since the epoch.
+      logged_at() { date -d "''${1:1:19}" +%s; }
+
+      # Steam is part way through launching something other than SteamVR. Prompts
+      # can wait on the user forever, so only a launch that moved lately counts.
+      launching() {
+        local last
+        last=$(last_launch_line -v) || return 1
+        [[ $last != *"changed task to Completed"* && $last != *"changed task to Failed"* && $last != *"failed with"* ]] \
+          && [ $(($(date +%s) - $(logged_at "$last"))) -lt 60 ]
+      }
+      launch_idle() { ! launching; }
+
+      # SteamVR's launch has been waiting, since the given time, on a prompt that
+      # Steam's UI never answered. Steam ignores further requests to launch it.
+      stuck() {
+        local last
+        last=$(last_launch_line -e) || return 1
+        [[ $last == *"waiting for user response"* ]] && [ "$(logged_at "$last")" -ge "$1" ]
+      }
+
+      steam_stopped() { ! pgrep -U "$uid" -x steam; }
+
+      restart_steam() {
+        timeout 30 "$steam" -shutdown >/dev/null 2>&1 || true
+        if ! wait_for 60 steam_stopped; then
+          echo "Steam did not exit; killing it"
+          pkill -U "$uid" -KILL -x steam || true
+        fi
+        # In a unit of its own, so that Steam outlives this service.
+        systemd-run --user --quiet --collect "$steam"
+      }
+
       restart() {
+        local since restarted_steam=""
+
         pkill -U "$uid" -TERM -f "^$vr_bin/(vrmonitor|vrserver)" || true
         if ! wait_for 30 vr_stopped; then
           echo "SteamVR did not exit; killing it"
           pkill -U "$uid" -KILL -f "^$vr_bin/" || true
         fi
 
+        since=$(date +%s)
         for attempt in 1 2 3 4 5; do
           # Steam drops a launch request that arrives while it is restarting.
           wait_for 120 steam_settled || true
-          timeout 30 /run/current-system/sw/bin/steam steam://rungameid/250820 >/dev/null 2>&1 || true
+          # Steam's UI answers the prompts of only one of two launches that
+          # overlap, which leaves the other waiting forever.
+          wait_for 90 launch_idle || true
+          timeout 30 "$steam" steam://rungameid/250820 >/dev/null 2>&1 || true
           if wait_for 60 vrserver; then
             echo "SteamVR is back (attempt $attempt)"
             return 0
+          fi
+          if [ -z "$restarted_steam" ] && stuck "$since"; then
+            echo "SteamVR's launch is stuck in Steam; restarting Steam"
+            restart_steam || true
+            restarted_steam=1
+            since=$(date +%s)
           fi
         done
         echo "Could not start SteamVR" >&2
