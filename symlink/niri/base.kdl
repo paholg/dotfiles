@@ -12,6 +12,7 @@ input {
     }
     touchpad {
         dwt
+        tap
         click-method "clickfinger"
     }
 }
