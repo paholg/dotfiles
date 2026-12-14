@@ -43,7 +43,8 @@ descendant_branches() {
 open() {
   local title body branch base b
   title=$(git log -1 --pretty=%s)
-  body=$(git log -1 --pretty=%b)
+  # Unwrap prose, since GitHub renders newlines in PR bodies as line breaks.
+  body=$(git log -1 --pretty=%b | mdformat --wrap no -)
   branch=$(git branch --show-current)
 
   git push -f
@@ -57,9 +58,9 @@ open() {
     done
     if [ -n "$base" ]; then
       echo "Targeting $base"
-      gh pr create --fill --base "$base" "${argc_args[@]}"
+      gh pr create --title "$title" --body "$body" --base "$base" "${argc_args[@]}"
     else
-      gh pr create --fill "${argc_args[@]}"
+      gh pr create --title "$title" --body "$body" "${argc_args[@]}"
     fi
   fi
 
