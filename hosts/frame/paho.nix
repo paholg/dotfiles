@@ -99,6 +99,7 @@ in
             ];
           };
         };
+        terraform-scholarly.path = "~/src/terraform";
         devconcurrent.path = "~/src/devconcurrent";
       };
     };
