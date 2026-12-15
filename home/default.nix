@@ -388,11 +388,11 @@ in
         signing.format = "openpgp";
         settings = {
           branch.autoSetupMerge = "true";
-          core.pager = lib.getExe pkgs.delta;
+          core.pager = "env -u LD_PRELOAD ${lib.getExe pkgs.delta}";
           credential.helper = "store";
-          diff.external = lib.getExe pkgs.difftastic;
+          diff.external = "env -u LD_PRELOAD ${lib.getExe pkgs.difftastic}";
           init.defaultBranch = "main";
-          interactive.diffFilter = "${lib.getExe pkgs.delta} --color-only";
+          interactive.diffFilter = "env -u LD_PRELOAD ${lib.getExe pkgs.delta} --color-only";
           log.date = "local";
           pull.rebase = true;
           push.autoSetupRemote = "true";
