@@ -11,30 +11,26 @@ die() { echo "git pr: $*" >&2; exit 1; }
 banner() { printf '\n\033[1;36m==> %s\033[0m\n\n' "$*" >&2; }
 
 default_branch() {
-  git rev-parse --abbrev-ref origin/HEAD 2>/dev/null ||
+  git rev-parse --verify --abbrev-ref origin/HEAD 2>/dev/null ||
     echo "origin/$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)"
 }
 
 pr_state() { gh pr view "$1" --json state -q .state 2>/dev/null || true; }
 
-# Local branches on $1's history back to the default branch, nearest first.
-# Skips $1's own commit so a branch at the same commit is not its parent.
-ancestor_branches() {
-  local sha
-  for sha in $(git rev-list --skip=1 "$(default_branch)..$1"); do
-    git for-each-ref --points-at="$sha" --format='%(refname:short)' refs/heads/ | grep -vx "$1" || true
-  done
+# Local branches matching the given for-each-ref filters, by distance from $1.
+# Skips those at the same commit, so they're never each other's parent.
+nearest_branches() {
+  local branch=$1
+  shift
+  git for-each-ref "$@" --format="%(ahead-behind:$branch) %(refname:short)" refs/heads/ |
+    awk '$1 + $2 > 0 { print $1 + $2, $3 }' | sort -n | cut -d' ' -f2
 }
 
-# Local branches strictly after $1, nearest first.
-descendant_branches() {
-  local tip name sha
-  tip=$(git rev-parse "$1")
-  git for-each-ref --contains="$1" --format='%(refname:short) %(objectname)' refs/heads/ |
-    while read -r name sha; do
-      [ "$sha" = "$tip" ] || echo "$(git rev-list --count "$1..$name") $name"
-    done | sort -n | cut -d' ' -f2
-}
+# Local branches between the default branch and $1, nearest first.
+ancestor_branches() { nearest_branches "$1" --merged="$1" --no-merged="$(default_branch)"; }
+
+# Local branches after $1, nearest first.
+descendant_branches() { nearest_branches "$1" --contains="$1"; }
 
 # @cmd Push and open a PR, or update the existing one's title and body from HEAD's message.
 # @meta default-subcommand
@@ -92,9 +88,21 @@ write_plan() {
   for d in $(descendant_branches "$cur"); do
     parents=$(ancestor_branches "$d")
     parent=${parents%%$'\n'*}
+    [ -n "$parent" ] || die "$d has no parent branch, so $cur isn't in a stack"
     echo "todo $d $parent $(git rev-parse "$parent") $(git rev-parse "$d")"
   done
 }
+
+# The branch that stopped is finished if the user ran 'git rebase --continue'.
+mark_continued() {
+  local line branch old
+  if line=$(grep -m1 '^todo ' "$plan_file"); then
+    read -r _ branch _ _ old <<< "$line"
+    [ "$(git rev-parse "$branch")" = "$old" ] || mark_done "$branch"
+  fi
+}
+
+mark_done() { sed -i "s|^todo $1 |done $1 |" "$plan_file"; }
 
 rebase_one() {
   local branch=$1 onto=$2 upstream=$3 status=0
@@ -118,10 +126,12 @@ rebase_one() {
 # @flag -i --interactive Rebase each branch interactively
 # @flag --abort Stop a stack rebase and restore every branch it moved
 rebase() {
-  local cur line st branch onto upstream old
+  local cur plan line st branch onto upstream old
   if [ -n "${argc_abort:-}" ]; then
     [ -f "$plan_file" ] || die "no stack rebase in progress"
     [ -d "$rebase_dir" ] && git rebase --abort
+    mark_continued
+    git checkout -q --detach # Git won't move a branch that's checked out.
     while read -r st branch onto upstream old; do
       [ "$st" = "done" ] && git branch -f "$branch" "$old"
     done < "$plan_file"
@@ -134,23 +144,20 @@ rebase() {
 
   if [ -f "$plan_file" ]; then
     echo "Resuming stack rebase"
-    # The branch that stopped is finished if the user ran 'git rebase --continue'.
-    if line=$(grep -m1 '^todo ' "$plan_file"); then
-      read -r _ branch _ _ old <<< "$line"
-      [ "$(git rev-parse "$branch")" = "$old" ] || sed -i "s/^todo $branch /done $branch /" "$plan_file"
-    fi
+    mark_continued
   else
     cur=$(git branch --show-current)
     [ -n "$cur" ] || die "not on a branch"
     git fetch -q origin
-    write_plan "$cur" > "$plan_file"
+    plan=$(write_plan "$cur")
+    echo "$plan" > "$plan_file"
     echo "$cur" > "$head_file"
   fi
 
   while line=$(grep -m1 '^todo ' "$plan_file"); do
     read -r _ branch onto upstream _ <<< "$line"
     rebase_one "$branch" "$onto" "$upstream"
-    sed -i "s/^todo $branch /done $branch /" "$plan_file"
+    mark_done "$branch"
   done
   git checkout -q "$(cat "$head_file")"
   rm -f "$plan_file" "$head_file"
