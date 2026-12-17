@@ -148,6 +148,9 @@ in
             fd --no-ignore-vcs -Ho root | xargs -d'
             ' sudo chown -h ${config.custom.username}:${config.custom.username}'';
 
+        # Pull and warm nix cache
+        pull = ''git pull && sh -c 'cd "$(git rev-parse --show-toplevel)" && if [ -f flake.nix ]; then nix print-dev-env >/dev/null; fi' '';
+
         s = "kitten ssh";
 
         y = "yazi";

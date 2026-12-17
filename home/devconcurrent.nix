@@ -44,11 +44,6 @@ in
           };
 
           afterWorktreeCreate = {
-            seedDirenv = {
-              command = "direnv exec . true || true";
-              background = true;
-            };
-
             # Seed a new Rust worktree's target/ with the project's built
             # dependencies. Cargo's freshness check is by mtime, so the copy
             # must not keep anything built from the project's own crates:
