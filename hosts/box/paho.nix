@@ -16,6 +16,16 @@
         echo "=== Failed/stuck services ==="
         systemctl list-units --type=service --state=failed,auto-restart,deactivating --no-pager
 
+        echo "=== Restarted services (past day) ==="
+        # Catches crash loops, which are almost always `active` at any instant.
+        restarts=$(journalctl --since "1 day ago" --no-pager -o cat -g 'Scheduled restart job' \
+          | sed 's/: Scheduled.*//' | sort | uniq -c | sort -rn || true)
+        if [[ -n "$restarts" ]]; then
+          echo "$restarts"
+        else
+          echo "  No restarts"
+        fi
+
         echo "=== Application health checks ==="
         curl -sf --connect-timeout 3 --max-time 5 -o /dev/null \
           http://localhost:8099/zigbee/ \

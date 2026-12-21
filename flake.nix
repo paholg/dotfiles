@@ -32,6 +32,11 @@
     helix = {
       url = "github:paholg/helix/driver";
     };
+    nixpkgs-rtorrent = {
+      # Pinned to the last nixpkgs with rtorrent 0.16.28; 0.16.29 crashes on
+      # startup with `std::bad_function_call` in libtorrent's CurlSocket.
+      url = "github:nixos/nixpkgs/78cc855faf4382e44b781c23bf9f456b924ef0e2";
+    };
     nix-index-database = {
       url = "github:nix-community/nix-index-database";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -88,6 +93,7 @@
       linux = "x86_64-linux";
 
       pkgs_overlay = system: final: prev: {
+        rtorrent = inputs.nixpkgs-rtorrent.legacyPackages.${system}.rtorrent;
         external = {
           agenix = inputs.agenix.packages.${system}.default;
           claude-code = inputs.claude-code.packages.${system}.default;
