@@ -20,6 +20,7 @@ let
   # devcontainers, so it must be a plain file with no nix store references.
   managedSettings = {
     autoMemoryEnabled = false;
+    idleCompaction = false;
     outputStyle = "Concise";
     hooks = {
       Notification = [ (markUrgent "notification") ];
