@@ -22,11 +22,26 @@ let
     autoMemoryEnabled = false;
     idleCompaction = false;
     outputStyle = "Concise";
+
+    # The built-in popups arrive late. The hooks below replace them.
+    preferredNotifChannel = "notifications_disabled";
+
     hooks = {
-      Notification = [ (markUrgent "notification") ];
-      PermissionRequest = [ (markUrgent "permission request") ];
-      TaskCompleted = [ (markUrgent "task completed") ];
+      Stop = [ (markUrgent "finished") ];
+      StopFailure = [ (markUrgent "stopped on an error") ];
+      # Also covers questions and plan approval.
+      PermissionRequest = [ (markUrgent "needs your input") ];
+      Elicitation = [ (markUrgent "needs your input") ];
+      # permission_prompt, idle_prompt and elicitation_* are left out because they
+      # are delayed repeats of the hooks above.
+      Notification = [
+        (markUrgent "notification" // { matcher = "agent_needs_input|agent_completed"; })
+      ];
+      # Fires for each todo item. Explicitly empty because the activation merge
+      # never deletes keys already in settings.json.
+      TaskCompleted = [ ];
     };
+
     statusLine = {
       type = "command";
       command = "bash ~/.claude/statusline-command.sh";

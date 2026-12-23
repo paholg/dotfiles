@@ -21,9 +21,16 @@ let
 
       [ -z "$id" ] && { echo "No niri window found" >&2; exit 1; }
       echo "window $pid"
+
+      # Nothing to flag if the user is already looking at it.
+      focused=$(echo "$windows" | jq -r ".[] | select(.is_focused) | .id")
+      [ "$id" = "$focused" ] && exit 0
+
       niri msg action set-window-urgent --id "$id"
 
-      [ -n "$msg" ] && notify-send -t 5000 "$msg"
+      if [ -n "$msg" ]; then
+        notify-send -t 5000 "$msg"
+      fi
     '';
   };
 
