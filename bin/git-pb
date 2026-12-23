@@ -1,59 +1,152 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# @describe Delete local branches whose work has landed on origin/main.
+# @flag -n --dry-run Show what would be deleted, without deleting it
+
+# A branch has landed when any of these hold:
+#   empty      its tip is already on main
+#   merged     each of its commits has an identical patch on main
+#   squashed   its combined diff has an identical patch on main
+#   pr merged  a merged PR of the same name contains its tip
+#
+# The PR's name alone is not enough, since branch names get reused.
+#
 # Original Source: https://github.com/not-an-aardvark/git-delete-squashed
 
+eval "$(argc --argc-eval "$0" "$@")"
+
+main=origin/main
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# Print "branch head" for every merged PR that shares a name with a local branch.
+merged_prs() {
+  local branch i=0 query=
+  while read -r branch; do
+    i=$((i + 1))
+    query+=" b$i: pullRequests(headRefName: \"$branch\", states: MERGED, first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { headRefName headRefOid } }"
+  done < <(git for-each-ref refs/heads/ --format='%(refname:lstrip=2)')
+  [[ -n "$query" ]] || return 0
+  # gh fills in {owner} and {repo}.
+  # shellcheck disable=SC2016 # These are GraphQL variables.
+  gh api graphql -F owner='{owner}' -F name='{repo}' \
+    -f query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {'"$query"' } }' \
+    --jq '.data.repository[].nodes[] | "\(.headRefName) \(.headRefOid)"'
+}
+
+# Print "tip base kind commit" for each of a branch's commits, and for a
+# synthetic commit that squashes them all.
+branch_commits() {
+  local main=$1 tip=$2 base squash commit
+  base=$(git merge-base "$main" "$tip") || return 0 # Unrelated history
+  # Fixed dates give the same commit on each run, rather than a new object.
+  squash=$(GIT_AUTHOR_DATE='@0 +0000' GIT_COMMITTER_DATE='@0 +0000' \
+    git commit-tree "$tip^{tree}" -p "$base" -m _)
+  echo "$tip $base squash $squash"
+  git rev-list "$main..$tip" | while read -r commit; do
+    echo "$tip $base commit $commit"
+  done
+}
+export -f branch_commits
+
+# Diff the commits on stdin. Merges and empty commits have no diff, so they
+# never count as landed.
+diffs() { git diff-tree --stdin -r --root --no-renames "$@"; }
+
+# Read tips on stdin, and print "tip reason" for those with their patches on main.
+landed_patches() {
+  local -a bases
+  xargs -r -P "$(nproc)" -I{} bash -c 'branch_commits "$@"' _ "$main" {} > "$tmp/work"
+  [[ -s "$tmp/work" ]] || return 0
+
+  mapfile -t bases < <(cut -d' ' -f2 "$tmp/work" | sort -u)
+  git rev-list --topo-order "$main" "^$(git merge-base --octopus "${bases[@]}")" > "$tmp/main"
+
+  # Patch ids are slow, so only compute them for commits that touch exactly the
+  # same files as a commit on the other side.
+  diffs --name-only --format=%x01%H < "$tmp/main" > "$tmp/main_files"
+  cut -d' ' -f4 "$tmp/work" | sort -u | diffs --name-only --format=%x01%H > "$tmp/work_files"
+  awk '
+    BEGIN { RS = "\001"; FS = "\n" }
+    NF < 2 { next }
+    { commit = $1; files = substr($0, length($1) + 1) }
+    NR == FNR { on_main[files] = on_main[files] commit "\n"; next }
+    files in on_main { print commit; printf "%s", on_main[files] }
+  ' "$tmp/main_files" "$tmp/work_files" | sort -u |
+    diffs -p --binary --full-index | git patch-id --verbatim > "$tmp/patches"
+
+  # A patch only counts if it landed after the branch forked. Otherwise, a
+  # branch that reapplies a reverted commit would look merged. Main is listed
+  # newest first, so a later commit has a lower position.
+  awk '
+    FILENAME == ARGV[1] { position[$1] = FNR; next }
+    FILENAME == ARGV[2] {
+      patch[$2] = $1
+      if ($2 in position && (!($1 in newest) || position[$2] < newest[$1])) newest[$1] = position[$2]
+      next
+    }
+    {
+      tips[$1]
+      landed = ($4 in patch) && (patch[$4] in newest) &&
+        (!($2 in position) || newest[patch[$4]] < position[$2])
+      if ($3 == "squash") squashed[$1] = landed
+      else if (!landed) missing[$1]
+    }
+    END {
+      for (tip in tips) {
+        if (!(tip in missing)) print tip, "merged"
+        else if (squashed[tip]) print tip, "squashed"
+      }
+    }
+  ' "$tmp/main" "$tmp/patches" "$tmp/work"
+}
+
+# Whether a merged PR for the branch contains its tip.
+in_merged_pr() {
+  local branch=$1 tip=$2 name head
+  while read -r name head; do
+    [[ "$name" == "$branch" ]] || continue
+    [[ "$head" == "$tip" ]] && return 0
+    # We may not have the PR's head, if someone else pushed to it.
+    git merge-base --is-ancestor "$tip" "$head" 2> /dev/null && return 0
+  done < "$tmp/prs"
+  return 1
+}
+
+merged_prs > "$tmp/prs" &
+prs_pid=$!
 git fetch --prune
+wait "$prs_pid"
 
-worktree_branches=$(git worktree list --porcelain | sed -n 's/^branch refs\/heads\///p')
-branches=$(git for-each-ref refs/heads/ "--format=%(refname:short)")
+declare -A reasons
+while read -r tip; do
+  reasons[$tip]=empty
+done < <(git for-each-ref refs/heads/ --merged="$main" --format='%(objectname)')
 
-repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
-query="query { repository(owner: \"${repo%/*}\", name: \"${repo#*/}\") {"
-i=0
-for branch in $branches; do
-  i=$((i + 1))
-  query+=" b$i: pullRequests(headRefName: \"$branch\", states: MERGED, first: 1) { nodes { headRefName } }"
-done
-query+=" } }"
-merged_pr_branches=$(gh api graphql -F query="$query" --jq '.data.repository[].nodes[].headRefName')
+git for-each-ref refs/heads/ --no-merged="$main" --format='%(objectname)' | sort -u |
+  landed_patches > "$tmp/landed"
+while read -r tip reason; do
+  reasons[$tip]=$reason
+done < "$tmp/landed"
 
-for branch in $branches; do
+git for-each-ref refs/heads/ --format='%(objectname) %(refname:lstrip=2) %(worktreepath)' > "$tmp/branches"
+while read -r tip branch worktree; do
   [[ "$branch" == "main" ]] && continue
 
-  in_worktree=false
-  if grep -qx "$branch" <<< "$worktree_branches"; then
-    in_worktree=true
-  fi
-
-  reason=""
-
-  if git merge-base --is-ancestor "$branch" origin/main; then
-    reason="empty"
-  elif ! git cherry origin/main "$branch" | grep -q '^+'; then
-    reason="merged"
-  else
-    mergeBase=$(git merge-base origin/main "$branch")
-    # Want the symbols to be literal
-    # shellcheck disable=SC1083,SC1001
-    tree=$(git rev-parse "$branch"\^{tree})
-    commit_tree=$(git commit-tree "$tree" -p "$mergeBase" -m _)
-    cherry=$(git cherry origin/main "$commit_tree")
-    if [[ "$cherry" == "-"* ]]; then
-      reason="squashed"
-    elif grep -qx "$branch" <<< "$merged_pr_branches"; then
-      reason="pr merged"
-    fi
+  reason=${reasons[$tip]:-}
+  if [[ -z "$reason" ]] && in_merged_pr "$branch" "$tip"; then
+    reason="pr merged"
   fi
 
   if [[ -z "$reason" ]]; then
     echo "Not merged:          $branch"
-  elif $in_worktree; then
+  elif [[ -n "$worktree" ]]; then
     echo "In worktree:         $branch ($reason)"
-  else
-    if [[ -z "${argc_dry_run:-}" ]]; then
-      git branch -D "$branch" > /dev/null
-    fi
-    printf '%-21s%s\n' "Deleted ($reason):" "$branch"
+  elif [[ -n "${argc_dry_run:-}" ]]; then
+    printf '%-21s%s\n' "Would delete:" "$branch ($reason)"
+  elif git branch -D "$branch" > /dev/null; then
+    # Deleting a branch deletes its reflog, so print what's needed to restore it.
+    printf '%-21s%s\n' "Deleted ($reason):" "$branch (was ${tip:0:12})"
   fi
-done
+done < "$tmp/branches"
