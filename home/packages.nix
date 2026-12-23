@@ -129,6 +129,7 @@ let
     jq
     just
     just-lsp
+    jwt-cli
     kcov
     lazygit
     litecli # sqlite cli
