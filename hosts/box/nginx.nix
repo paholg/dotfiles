@@ -259,6 +259,11 @@ in
           # Allow large gcode uploads
           client_max_body_size 1G;
         '';
+      }
+      // {
+        # Fluidd's service worker serves the page from cache, so navigations
+        # never reach nginx and can't be redirected to log in.
+        "= /sw.js".return = "404";
       };
     };
 
