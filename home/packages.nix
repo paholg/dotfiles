@@ -163,7 +163,6 @@ let
     shellcheck
     smartmontools
     socat
-    sparse
     sshfs-fuse
     strace
     # tabiew # broken
