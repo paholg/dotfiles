@@ -12,3 +12,5 @@ git:
     - command: delta --dark --paging=never
     - command: difft --color=always
       type: extDiff
+update:
+  method: never
