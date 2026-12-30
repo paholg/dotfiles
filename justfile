@@ -4,6 +4,10 @@ set shell := ["/usr/bin/env", "bash", "-euo", "pipefail", "-c"]
 default:
 	@just --list
 
+update:
+	nix flake update
+	npins update
+
 # Update system
 up *args: up-git up-host up-fw
 	@just sw {{args}}
