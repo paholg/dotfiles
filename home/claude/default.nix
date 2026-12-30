@@ -10,7 +10,7 @@ let
     hooks = [
       {
         type = "command";
-        command = "echo $KITTY_PID 'claude: ${msg}' | nc -U /run/user/1000/mark-urgent.sock";
+        command = "[ ! -S /run/user/1000/mark-urgent.sock ] || echo $KITTY_PID 'claude: ${msg}' | nc -U /run/user/1000/mark-urgent.sock";
       }
     ];
   };
