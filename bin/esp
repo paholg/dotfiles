@@ -29,7 +29,9 @@ set +a
 # Build output would otherwise go next to the config, in the read-only store.
 export ESPHOME_DATA_DIR=~/.cache/esphome
 # ESP-IDF uses whichever cmake and ninja are on the path.
-PATH=$(nix shell --inputs-from . nixpkgs#cmake nixpkgs#ninja nixpkgs#esphome -c printenv PATH)
+# ESPHome is pinned, as the flake's fails to build: marshmallow needs flit-core<4.
+esphome=github:NixOS/nixpkgs/a349d4b3ce421fa2a68b233bf13609665ebf0884#esphome
+PATH=$(nix shell --inputs-from . nixpkgs#cmake nixpkgs#ninja "$esphome" -c printenv PATH)
 
 # Travel boards aren't in the router's hosts.
 mac=$(nix eval --raw --file router/hosts.nix "$device.mac" 2>/dev/null ||

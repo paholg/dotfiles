@@ -21,6 +21,9 @@ it lives and what has to happen before it can go. Statuses were last checked on
   [SteamVR-for-Linux#964](https://github.com/ValveSoftware/SteamVR-for-Linux/issues/964).
 - **roborock** - Re-enable roborock in home-assistant when fixed.
 - **spoolman** - Remove the spoolman overlay when able.
+- **ESPHome pinned to an older nixpkgs** — `bin/esp`. The flake's fails to
+  build: its marshmallow needs flit-core<4, and nixpkgs has 4.2.0. Unpin once
+  `nix build --inputs-from . nixpkgs#esphome` works.
 
 ## Disabled until fixed
 
