@@ -15,8 +15,6 @@ let
     auth_request_set $preferred_username $upstream_http_x_auth_request_preferred_username;
     auth_request_set $email $upstream_http_x_auth_request_email;
     auth_request_set $groups $upstream_http_x_auth_request_groups;
-    proxy_set_header X-User $user;
-    proxy_set_header X-Email $email;
 
     auth_request_set $auth_cookie $upstream_http_set_cookie;
     add_header Set-Cookie $auth_cookie;
@@ -35,16 +33,16 @@ let
     }:
     let
       groupsParam = if groups == [ ] then "" else "?allowed_groups=${lib.concatStringsSep "," groups}";
-      internalAuthLocation = "/internal/auth${location}";
+      internalAuthLocation = "/internal/auth${lib.removeSuffix "/" location}";
       # Absolute, since only home.paholg.com serves /oauth2/.
       signInUrl = "https://home.paholg.com/oauth2/sign_in";
       errorLocation = "@error401${location}";
     in
     {
       ${internalAuthLocation} = {
+        proxyPass = "http://127.0.0.1:${oauth2Port}/oauth2/auth${groupsParam}";
         extraConfig = ''
           internal;
-          proxy_pass http://127.0.0.1:${oauth2Port}/oauth2/auth${groupsParam};
           proxy_set_header X-Scheme $scheme;
           proxy_set_header Content-Length "";
           proxy_pass_request_body off;
@@ -99,7 +97,7 @@ in
     # (e.g., "guest@auth.paholg.com" -> "guest")
     commonHttpConfig = ''
       map $preferred_username $username_short {
-        ~^(?<name>[^@]+)@  $name;
+        ~^(?<name>[^@\s]+)@  $name;
         default            $preferred_username;
       }
     '';
@@ -177,10 +175,10 @@ in
               proxy_busy_buffers_size 256k;
             '';
           };
-          "/internal/auth/" = {
+          "/internal/auth" = {
+            proxyPass = "http://127.0.0.1:${oauth2Port}/oauth2/auth";
             extraConfig = ''
               internal;
-              proxy_pass http://127.0.0.1:${oauth2Port}/oauth2/auth;
               proxy_set_header X-Scheme $scheme;
               proxy_set_header Content-Length "";
               proxy_pass_request_body off;
@@ -190,7 +188,7 @@ in
             index = "index.html";
             extraConfig = ''
               ssi on;
-              ${authExtraConfig "/internal/auth/"}
+              ${authExtraConfig "/internal/auth"}
             '';
           };
         }

@@ -104,7 +104,7 @@
       "met" # Forecast
       "mqtt" # For Zigbee
       "radio_browser"
-      "roborock"
+      # "roborock"
       "timer"
     ];
     customComponents = with pkgs.home-assistant-custom-components; [

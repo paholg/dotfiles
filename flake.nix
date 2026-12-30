@@ -94,6 +94,14 @@
 
       pkgs_overlay = system: final: prev: {
         rtorrent = inputs.nixpkgs-rtorrent.legacyPackages.${system}.rtorrent;
+        # Drop the CockroachDB driver, which doesn't support sqlalchemy 2.1.
+        spoolman =
+          (prev.spoolman.override {
+            python3 = prev.python3.override {
+              packageOverrides = _: _: { sqlalchemy-cockroachdb = null; };
+            };
+          }).overridePythonAttrs
+            { pythonRemoveDeps = [ "sqlalchemy-cockroachdb" ]; };
         external = {
           agenix = inputs.agenix.packages.${system}.default;
           claude-code = inputs.claude-code.packages.${system}.default;
