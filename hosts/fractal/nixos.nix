@@ -90,6 +90,8 @@
   # services.lact.enable = true;
   # hardware.amdgpu.overdrive.enable = true;
 
+  security.pki.certificateFiles = [ ./devconcurrentCA.pem ];
+
   programs.gamemode.enable = true;
 
   programs.steam = {
